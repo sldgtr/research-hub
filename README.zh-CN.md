@@ -22,6 +22,8 @@ npm run verify:mcp
 
 运行 `npm run dashboard`，打开[本地管理面板](http://127.0.0.1:7316)。新资料库为空。只用关键词搜索时可以跳过模型下载，并在服务环境中设置 `RESEARCH_SEMANTIC=off`。完整测试和跨会话验证需要模型文件。
 
+从旧版本升级时请重新运行 `npm ci --ignore-scripts`。新版会在首次检索时按需重建本地向量缓存，保留事实、出处和专题进度。也可先运行 `npm run maintenance` 一次性重建。
+
 ## 接入 AI 客户端
 
 在支持 stdio 的 MCP 客户端中注册 `hub.mjs`。使用 JSON 服务器列表的客户端可以合并以下条目，保留原有配置。替换为仓库绝对路径，Windows 路径建议用正斜杠。如果客户端找不到 Node，也请使用它的绝对路径。

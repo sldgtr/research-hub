@@ -19,6 +19,9 @@ test('真实 CPU 模型按语义检索，缓存可复用，排除错误型号、
  using tmp=mkdtempDisposableSync(join(tmpdir(),'rh-real-'))
  const build=await semantic(tmp.path,rows)
  assert.equal(build.created,5)
+ const legacy=new DatabaseSync(join(tmp.path,'semantic.sqlite'))
+ try{legacy.exec("UPDATE vectors SET fingerprint='old-encoder' WHERE id=1")}finally{legacy.close()}
+ assert.equal((await semantic(tmp.path,rows)).created,1)
  for(const [q,id] of [['取消行程后如何拿回车费',3],['相机拍出来黑乎乎的怎么办',2],['能不能同时连接两台显示器',5]]){
    assert.ok(!rankCandidates(rows,q).some(h=>h.fact.id===id))
    const r=await semantic(tmp.path,rows,q)

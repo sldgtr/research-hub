@@ -12,7 +12,9 @@ test('two stdio sessions, independent decisions, conflict, replacement, feedback
    const client=new Client({name:'test',version:'1'})
    await client.connect(new StdioClientTransport({command:process.execPath,args:[join(import.meta.dirname,'hub.mjs')],env:{RESEARCH_HOME:data}}))
    try{
-     assert.ok((await client.listTools()).tools.some(x=>x.name==='research'))
+     const {tools}=await client.listTools()
+     assert.ok(tools.some(x=>x.name==='research'))
+     for(const {name,inputSchema} of tools)assert.equal(inputSchema.additionalProperties,false,name)
    assert.match(client.getInstructions(),/lookup/)
      await fn(async(name,args)=>{
        const r=await client.callTool({name,arguments:args})

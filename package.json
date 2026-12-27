@@ -18,9 +18,9 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@huggingface/transformers": "^3.8.1",
+    "@huggingface/transformers": "4.3.2",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "private": true
 }

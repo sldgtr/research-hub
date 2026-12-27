@@ -4,7 +4,9 @@ import {join} from 'node:path'
 import {identityFilter} from './ranking.mjs'
 
 const MODEL='Xenova/bge-small-zh-v1.5'
-const signature=MODEL+'@75c43b06:q8:cls:v1'
+// Transformers 4 changed the tokenizer and ONNX runtime. Rebuild derived
+// vectors once so a query and its candidates use the same encoder.
+const signature=MODEL+'@75c43b06:q8:cls:transformers4'
 let encoder
 async function load(){
   const {env,pipeline}=await import('@huggingface/transformers')

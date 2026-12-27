@@ -167,7 +167,7 @@ if(command==='dashboard'){
 }else{
   const server=new McpServer({name:'research-hub',version:'1.3.0'},{instructions:guidance})
   for(const [name,[description,inputSchema]] of Object.entries(tools)){
-    server.registerTool(name,{description,inputSchema},async a=>({
+    server.registerTool(name,{description,inputSchema:z.strictObject(inputSchema)},async a=>({
       content:[{type:'text',text:JSON.stringify((await run(name,a))??null)}]
     }))
   }

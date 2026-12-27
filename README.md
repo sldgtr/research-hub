@@ -20,6 +20,8 @@ The setup command downloads a pinned [Chinese embedding model](https://huggingfa
 
 Run `npm run dashboard` and open [the local dashboard](http://127.0.0.1:7316). A fresh notebook is empty. The interface, bundled skill and ranking heuristics are designed for Chinese. For keyword-only use, skip model setup and set `RESEARCH_SEMANTIC=off` in the server environment. The full test suite and verification command require the model.
 
+When upgrading, run `npm ci --ignore-scripts` again. The first search rebuilds the local vectors it needs while keeping your facts, sources and topic progress. Run `npm run maintenance` to refresh the entire index in advance.
+
 ## Connect an assistant
 
 Point a stdio MCP client at `hub.mjs` using an absolute path. For clients that use a JSON server map, merge this entry into your existing configuration.
