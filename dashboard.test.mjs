@@ -156,6 +156,24 @@ function sampleTopic() {
     questions:[{id:3,question:'问题',state:'answered',answer:'有效答案',factIds:[1,7],reason:'',private:'内部字段'}]};
 }
 
+test('分批复核期间，管理面板与离线文档同时隐藏待核答案和旧摘要',async t=>{
+  using tmp = mkdtempDisposableSync(join(tmpdir(),'wiki-check-'));
+  const topic = sampleTopic();
+  topic.questions[0].needsRefresh = true;
+  const {origin,store} = await dashboard(t,{topics:()=>[topic]});
+  const [view] = await (await fetch(origin+'/api/topics',{headers:{origin}})).json();
+  assert.equal(view.state,'active');
+  assert.equal(view.questions[0].state,'review');
+  assert.equal(view.brief,'');
+  assert.equal(view.questions[0].answer,'');
+  const {dir} = exportWiki(store,tmp.path,[topic]);
+  const file = join(dir,'study-12.md');
+  assert.doesNotMatch(readFileSync(file,'utf8'),/已完成|短结论内容|有效答案/);
+  topic.questions[0].needsRefresh = false;
+  exportWiki(store,tmp.path,[topic]);
+  assert.match(readFileSync(file,'utf8'),/短结论内容/);
+});
+
 test('专题只读且同源，隐藏失效答案、旧总结和内部字段',async t=>{
   let calls = 0;
   const topic = sampleTopic();

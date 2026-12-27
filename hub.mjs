@@ -36,8 +36,9 @@ function maintain(){
   return topics.withSnapshot((all,studies,transaction)=>{
     exportWiki({list:()=>all},data,studies)
     const report=writeReport(data,buildQueue(all),all.length,transaction)
-    return {...report,topics:studies.length,complete:studies.filter(t=>t.state==='complete').length,
-      reviewTopics:studies.filter(t=>t.questions.some(q=>q.state==='review')).map(t=>t.id)}
+    const review = t => t.questions.some(q=>q.state==='review'||q.needsRefresh)
+    return {...report,topics:studies.length,complete:studies.filter(t=>t.state==='complete'&&!review(t)).length,
+      reviewTopics:studies.filter(review).map(t=>t.id)}
   })
 }
 async function maintenance(){

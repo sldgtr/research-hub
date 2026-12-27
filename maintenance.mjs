@@ -16,6 +16,11 @@ function groupBy(rows, field) {
   return Map.groupBy(rows, f => JSON.stringify([f.scope, f.version, f[field]]));
 }
 
+export function reviewAt(fact) {
+  const end = Date.parse(fact.expiresAt);
+  return end - Math.min((end - Date.parse(fact.createdAt)) / 10, 7 * 86400000);
+}
+
 export function buildQueue(rows, now = Date.now()) {
   const active = rows.filter(f => !f.supersededBy && !['superseded', 'archived'].includes(f.status));
   const duplicates = new Map();
@@ -32,11 +37,10 @@ export function buildQueue(rows, now = Date.now()) {
   for (const f of active) {
     const { id, scope, version, key, claim, status, expiresAt } = f;
     const remaining = Date.parse(expiresAt) - now;
-    const lifetime = Date.parse(expiresAt) - Date.parse(f.createdAt);
     let reason = status;
     if (status === 'current') {
       if (remaining <= 0) reason = 'expired';
-      else if (remaining <= Math.min(lifetime / 10, 7 * 86400000)) reason = 'expiring';
+      else if (now >= reviewAt(f)) reason = 'expiring';
       else if (duplicates.has(id)) reason = 'duplicate';
       else continue;
     }

@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
+import { isFresh } from './intent.mjs';
+import { reviewAt } from './maintenance.mjs';
 
 function required(value, field) {
   if (typeof value !== 'string' || !value.trim() || value.includes('\0'))
@@ -72,6 +74,10 @@ export class Topics {
       CREATE TABLE IF NOT EXISTS topic_rechecks (
         questionId INTEGER PRIMARY KEY REFERENCES topic_questions(id)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS topic_checks (
+        questionId INTEGER PRIMARY KEY REFERENCES topic_questions(id),
+        checkedAt INTEGER NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS topic_waiting (
         questionId INTEGER PRIMARY KEY REFERENCES topic_questions(id),
         lastFactId INTEGER NOT NULL
@@ -94,7 +100,13 @@ export class Topics {
     }
   }
 
-  #saveQuestion(q) {
+  #saveQuestion(q, checked = false) {
+    // A check belongs to this exact answer and evidence binding.
+    if (checked) {
+      this.#db.prepare('INSERT OR REPLACE INTO topic_checks VALUES (?,?)').run(q.id, Date.now());
+    } else {
+      this.#db.prepare('DELETE FROM topic_checks WHERE questionId=?').run(q.id);
+    }
     this.#db.prepare(`UPDATE topic_questions SET state=?,answer=?,factIds=?,reason=? WHERE id=?`)
       .run(q.state, q.answer, JSON.stringify(q.factIds), q.reason, q.id);
     this.#db.prepare(q.fresh?'INSERT OR IGNORE INTO topic_rechecks VALUES (?)':
@@ -123,13 +135,17 @@ export class Topics {
     if (!row) throw new Error('Unknown topic');
     const questions = this.#db.prepare(`SELECT id,question,state,answer,factIds,reason,
       EXISTS(SELECT 1 FROM topic_rechecks WHERE questionId=topic_questions.id) AS fresh,
+      (SELECT checkedAt FROM topic_checks WHERE questionId=topic_questions.id) AS checkedAt,
       (SELECT lastFactId FROM topic_waiting WHERE questionId=topic_questions.id) AS lastFactId
       FROM topic_questions WHERE topicId=? ORDER BY id`).all(id)
       .map(({fresh,lastFactId,...q}) => ({ ...q, factIds: JSON.parse(q.factIds),
         ...(fresh?{fresh:true}:{}),...(q.state==='blocked'?{lastFactId:lastFactId??0}:{}) }));
     const topic = { ...row, questions };
     let changed = false;
+    const time = Date.now();
     for (const q of questions) {
+      const { checkedAt } = q;
+      delete q.checkedAt;
       if (q.state !== 'answered' && q.state !== 'review') continue;
       const reason = evidenceError(topic, facts, q.factIds);
       if (q.state === 'review') {
@@ -138,6 +154,11 @@ export class Topics {
         Object.assign(q, { state: 'review', answer: '', reason });
         this.#saveQuestion(q);
         changed = true;
+      } else {
+        // Checks made before a fact entered its expiry window cannot cover it.
+        const due = q.factIds.map(id => reviewAt(facts.get(id))).filter(at => at <= time);
+        if (due.length || isFresh(q.question) || isFresh(topic.title))
+          q.needsRefresh = checkedAt === null || due.some(at => at > checkedAt);
       }
     }
     if (changed) this.#advance(topic);
@@ -178,6 +199,13 @@ export class Topics {
           .run(scope, version, title, key, time, time);
         topic = this.#load(id, facts);
       }
+      // A partial brief can still have outstanding checks. Resume those on retry.
+      const timed = topic.questions.filter(q => q.needsRefresh !== undefined);
+      const restart = !fresh && topic.brief && timed.length && timed.every(q => !q.needsRefresh);
+      if (restart) {
+        this.#db.prepare('DELETE FROM topic_checks WHERE questionId IN (SELECT id FROM topic_questions WHERE topicId=?)')
+          .run(topic.id);
+      }
       const initial = topic.questions.length;
       this.#add(topic, existing ? append : questions);
       if (existing) {
@@ -193,8 +221,8 @@ export class Topics {
         this.#saveQuestion(q);
         changed = true;
       }
-      if (existing && changed) this.#advance(topic);
-      return detail(topic);
+      if (existing && (changed || restart)) this.#advance(topic, changed ? '' : topic.brief);
+      return detail(this.#load(topic.id, facts));
     });
   }
 
@@ -227,14 +255,14 @@ export class Topics {
         throw new Error('Topic revision conflict. Read the topic again.');
       const initial = topic.questions.length;
       const touched = new Set();
-      const change = (id, state, answer = '', factIds = [], reason = '') => {
+      const change = (id, state, answer = '', factIds = [], reason = '', checked = false) => {
         const q = topic.questions.find(q => q.id === positive(id, 'questionId'));
         if (!q) throw new Error('Unknown question in topic');
         if (touched.has(id)) throw new Error('Duplicate question operation');
         touched.add(id);
         if (state === 'answered') delete q.fresh;
         Object.assign(q, { state, answer, factIds, reason });
-        this.#saveQuestion(q);
+        this.#saveQuestion(q, checked);
       };
       const continuingCheck=topic.questions.some(q=>q.fresh);
       for (const { questionId, answer, factIds, checkedNow } of answers) {
@@ -244,7 +272,7 @@ export class Topics {
         const ids = [...new Set(factIds.map(id => positive(id, 'factId')))];
         const reason = evidenceError(topic, facts, ids);
         if (reason) throw new Error(reason);
-        change(questionId, 'answered', required(answer, 'answer'), ids);
+        change(questionId, 'answered', required(answer, 'answer'), ids, '', checkedNow === true);
       }
       for (const { questionId, reason } of blocks)
         change(questionId, 'blocked', '', [], required(reason, 'reason'));
@@ -265,7 +293,7 @@ export class Topics {
           throw new Error('All questions must be answered before saving a brief');
       }
       this.#advance(topic, brief);
-      return detail(topic);
+      return detail(this.#load(topic.id, facts));
     });
   }
 

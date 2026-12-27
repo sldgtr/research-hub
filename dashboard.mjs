@@ -70,7 +70,7 @@ export function exportWiki(store, dataDir, studies=[]) {
     const states = {open:'待查',review:'证据待复核',blocked:'缺证据',answered:'已回答'};
     const phase = {active:'学习中',blocked:'待补证',summarize:'待总结',complete:'已完成'};
     index.push('## 专题学习','');
-    for (const t of studies) {
+    for (const t of topicViews(studies, store)) {
       const file = 'study-' + t.id + '.md';
       const title = md(t.title);
       const info = [md(t.scope),md(t.version),phase[t.state],t.answered + ' / ' + t.total].join(' · ');
@@ -125,7 +125,7 @@ function topicViews(topics, store) {
     const questions = t.questions.map(q => {
       if (!['open','review','blocked','answered'].includes(q.state)) throw Error();
       const factIds = q.factIds.filter(validId);
-      const verified = q.state === 'answered' && text(q.answer).trim() && factIds.length > 0 &&
+      const verified = q.state === 'answered' && !q.needsRefresh && !q.fresh && text(q.answer).trim() && factIds.length > 0 &&
         factIds.length === q.factIds.length && factIds.every(id => current.has(id));
       return {question:text(q.question), factIds,
         state:!verified && q.state === 'answered' ? 'review' : q.state,

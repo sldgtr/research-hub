@@ -112,7 +112,7 @@ function evidenceInfo(t,rows){
 }
 
 export function studyTools({topics,db,retrieve,after}){
-  async function progress(id,justChecked=new Set()){
+  async function progress(id){
     let t=topics.get(id)
     const work=[]
     const focus=t.questions.filter(q=>unresolved.has(q.state))
@@ -154,9 +154,7 @@ export function studyTools({topics,db,retrieve,after}){
         item.searches=searchHints(t,t.questions.find(q=>q.id===item.questionId))
       }
     }
-    const due=new Set(buildQueue(rows).filter(a=>a.reason==='expiring').map(a=>a.id))
-    const refresh=t.questions.filter(q=>q.fresh||(q.state==='answered'&&!justChecked.has(q.id)&&
-      (isFresh(q.question)||isFresh(t.title)||q.factIds.some(fid=>due.has(fid))))).map(q=>q.id)
+    const refresh=t.questions.filter(q=>q.fresh||q.needsRefresh).map(q=>q.id)
     const action=changed?'reload':work.some(w=>w.requiresCheck)?'verify':t.state==='complete'?(refresh.length?'verify':'done'):
       t.state==='blocked'&&!work.length?'blocked':t.state==='summarize'?'summarize':work[0]?.action??'reload'
     const next={
@@ -220,8 +218,7 @@ export function studyTools({topics,db,retrieve,after}){
         brief:publicText(800).optional().describe('结论、用法和改变选择的条件，勿含个人信息或未查证推测')},
       async a=>{
         const result=after(()=>topics.update(a))
-        const checked=new Set(a.answers?.filter(q=>q.checkedNow).map(q=>q.questionId))
-        return {...await progress(a.topicId,checked),warning:result.warning}
+        return {...await progress(a.topicId),warning:result.warning}
       }
     ]
   }
